@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -1098,7 +1099,7 @@ function showDay(idx) {
     if(!l.lat) return;
     const m = L.marker([l.lat,l.lng], { icon: icon(day.color, emojis[l.type]||'📌') }).addTo(map);
     const gmapQ = l.gmap||encodeURIComponent(l.name);
-    m.bindPopup(`<b>${l.name}</b>${l.time!=='—'?'<br><span style="color:#86868b">'+l.time+'</span>':''}<br>${l.desc}${l.budget?'<br><span style="color:#ff9500">'+l.budget+'</span>':''}<br><a href="#" onclick="event.preventDefault();openAS('${l.name.replace(/'/g,"\\'")}',${l.lat},${l.lng},'${gmapQ}')">📍 导航</a>${l.xhs?' · <a href="'+l.xhs+'" target="_blank">📕 小红书</a>':''}`);
+    m.bindPopup(`<b>${l.name}</b>${l.time!=='—'?'<br><span style="color:#86868b">'+l.time+'</span>':''}<br>${l.desc}${l.budget?'<br><span style="color:#ff9500">'+l.budget+'</span>':''}<br><a href="#" onclick="event.preventDefault();openAmap('${l.name.replace(/'/g,"\\'")}',${l.lat},${l.lng})">📍 高德导航</a>${l.xhs?' · <a href="'+l.xhs+'" target="_blank">📕 小红书</a>':''}`);
     markers.push(m);
     if(l.time!=='—') coords.push([l.lat,l.lng]);
   });
@@ -1159,7 +1160,7 @@ function locCard(loc, dayIdx) {
   const uid = `d${dayIdx}-${loc.name.replace(/\W/g,'')}`;
   const locKey = `${dayIdx}::${loc.name}`;
   const gmapQ = loc.gmap||encodeURIComponent(loc.name);
-  let lnk = `<button class="btn nav" onclick="openAS('${loc.name.replace(/'/g,"\\'")}',${loc.lat},${loc.lng},'${gmapQ}')">📍 导航</button>`;
+  let lnk = `<button class="btn nav" onclick="openAmap('${loc.name.replace(/'/g,"\\'")}',${loc.lat},${loc.lng})">📍 高德导航</button>`;
   if(loc.xhs||loc.xhsKeyword) {
     const xhsHref = IN_APP_WEBVIEW ? xhsWebUrl(loc) : xhsAppUrl(loc);
     const xhsLabel = IN_APP_WEBVIEW ? '📕 小红书' : '📕 小红书 App';
@@ -1228,40 +1229,18 @@ asOverlay.addEventListener('click', e => { if (e.target === asOverlay) closeAS()
 const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
 function amapAppUrl(name, lat, lng) {
   const scheme = IS_IOS ? 'iosamap' : 'androidamap';
-  const encName = encodeURIComponent(name);
-  // 优先使用高德 URI Scheme：打开高德 App 后直接定位到目标地点。
-  // name 同时作为目标地址/地点关键词，lat/lon 作为兜底坐标。
-  return `${scheme}://viewMap?sourceApplication=trip&poiname=${encName}&lat=${lat}&lon=${lng}&dev=0`;
+  return `${scheme}://viewMap?sourceApplication=trip&poiname=${encodeURIComponent(name)}&lat=${lat}&lon=${lng}&dev=0`;
 }
 function amapWebUrl(name, lat, lng) {
   return `https://uri.amap.com/marker?position=${lng},${lat}&name=${encodeURIComponent(name)}&src=trip&coordinate=wgs84&callnative=1`;
 }
 function openAmap(name, lat, lng) {
-  const appUrl = amapAppUrl(name, lat, lng);
-  const webUrl = amapWebUrl(name, lat, lng);
-
-  // 在普通手机浏览器中直接尝试拉起高德 App；
-  // 如果设备/浏览器拦截 App Scheme，则回退到高德网页 URI。
-  if (IN_APP_WEBVIEW) {
-    window.open(webUrl, '_blank');
-    return;
-  }
-
-  let appOpened = false;
-  const onVisibility = () => {
-    if (document.hidden) appOpened = true;
-  };
-  document.addEventListener('visibilitychange', onVisibility, { once: true });
-
-  window.location.href = appUrl;
-
-  // App 未成功拉起时回退到高德网页地址。
-  setTimeout(() => {
-    document.removeEventListener('visibilitychange', onVisibility);
-    if (!appOpened && !document.hidden) {
-      window.location.href = webUrl;
-    }
-  }, 1200);
+  if (IN_APP_WEBVIEW) { window.open(amapWebUrl(name, lat, lng)); return; }
+  // 尝试直接拉起高德地图 App；如果没装（页面在一段时间后仍可见），自动降级到网页版
+  const fallbackTimer = setTimeout(() => { window.location.href = amapWebUrl(name, lat, lng); }, 1200);
+  window.addEventListener('pagehide', () => clearTimeout(fallbackTimer), { once: true });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(fallbackTimer); }, { once: true });
+  window.location.href = amapAppUrl(name, lat, lng);
 }
 
 function openAS(name, lat, lng, gmap) {
